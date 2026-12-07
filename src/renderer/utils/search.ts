@@ -12,7 +12,8 @@ const FUSE_KEYS = [
 ]
 
 export function searchItems(items: FlowItem[], query: string): SearchResult[] {
-  if (!query.trim()) {
+  const searchText = query.trim()
+  if (!searchText) {
     return items.map((item) => ({ ...item }))
   }
 
@@ -24,7 +25,7 @@ export function searchItems(items: FlowItem[], query: string): SearchResult[] {
     ignoreLocation: true,
   })
 
-  const results = fuse.search(query)
+  const results = fuse.search(searchText)
   const mapped = results.map((result) => ({
     ...result.item,
     score: result.score ?? 1,
