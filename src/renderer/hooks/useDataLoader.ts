@@ -136,8 +136,10 @@ export function useDataLoader() {
         }
       } catch (error) {
         console.error('Failed to load data:', error)
-        setItems(DEFAULT_ITEMS)
-        markLoaded()
+        if (!cancelled && !useFlowStore.getState().isLoaded) {
+          // Keep the launcher usable without allowing fallback data to overwrite storage.
+          setItems(DEFAULT_ITEMS)
+        }
       }
     }
 
