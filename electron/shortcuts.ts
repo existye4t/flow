@@ -10,9 +10,13 @@ const NAMED_KEYS: Record<string, string> = {
   backspace: 'Backspace',
   delete: 'Delete',
   up: 'Up',
+  arrowup: 'Up',
   down: 'Down',
+  arrowdown: 'Down',
   left: 'Left',
+  arrowleft: 'Left',
   right: 'Right',
+  arrowright: 'Right',
   home: 'Home',
   end: 'End',
   pageup: 'PageUp',
@@ -26,6 +30,8 @@ const NAMED_KEYS: Record<string, string> = {
   prtsc: 'PrintScreen',
 }
 
+const FUNCTION_KEY = /^f(?:[1-9]|1\d|2[0-4])$/
+
 /**
  * Normalize a user-entered shortcut ("ctrl+space", "ctrl+shift+k", "Print Screen")
  * into an Electron accelerator ("Control+Space", "PrintScreen"). Returns null when
@@ -37,38 +43,40 @@ export function toAccelerator(input: string): string | null {
     .trim()
     .replace(/\bprint\s+screen\b/g, 'printscreen')
     .replace(/\bprt\s*sc(n)?\b/g, 'printscreen')
+    .replace(/\+\s*\+$/, '+plus')
 
   const parts = normalized
     .split('+')
     .map((p) => p.trim())
-    .filter(Boolean)
+  if (parts.some((part) => !part)) return null
 
-  const mods: string[] = []
+  const mods = new Set<string>()
   let key = ''
   for (const part of parts) {
     switch (part) {
       case 'ctrl':
       case 'control':
-        mods.push('Control')
+        mods.add('Control')
         break
       case 'cmd':
       case 'command':
       case 'meta':
-        mods.push('Command')
+        mods.add('Command')
         break
       case 'cmdorctrl':
-        mods.push('CmdOrCtrl')
+      case 'commandorcontrol':
+        mods.add('CmdOrCtrl')
         break
       case 'alt':
       case 'option':
-        mods.push('Alt')
+        mods.add('Alt')
         break
       case 'shift':
-        mods.push('Shift')
+        mods.add('Shift')
         break
       case 'super':
       case 'win':
-        mods.push('Super')
+        mods.add('Super')
         break
       default:
         if (key) return null
@@ -80,14 +88,14 @@ export function toAccelerator(input: string): string | null {
   // Bare (modifier-less) shortcuts are only accepted for function keys and PrintScreen —
   // a bare letter or ordinary named key would swallow that input system-wide.
   const isBareAllowed =
-    /^f\d{1,2}$/.test(key) || key === 'printscreen' || key === 'prtscn' || key === 'prtsc'
-  if (mods.length === 0 && !isBareAllowed) return null
+    FUNCTION_KEY.test(key) || key === 'printscreen' || key === 'prtscn' || key === 'prtsc'
+  if (mods.size === 0 && !isBareAllowed) return null
 
-  if (NAMED_KEYS[key]) {
+  if (Object.prototype.hasOwnProperty.call(NAMED_KEYS, key)) {
     key = NAMED_KEYS[key]
   } else if (key.length === 1) {
     key = key.toUpperCase()
-  } else if (/^f\d{1,2}$/.test(key)) {
+  } else if (FUNCTION_KEY.test(key)) {
     key = key.toUpperCase()
   } else {
     return null
