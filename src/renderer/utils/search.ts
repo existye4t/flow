@@ -11,6 +11,8 @@ const FUSE_KEYS = [
   { name: 'type', weight: 0.05 },
 ]
 
+let index: { items: FlowItem[], fuzzy: boolean, fuse: Fuse<FlowItem> } | undefined
+
 export function searchItems(items: FlowItem[], query: string): SearchResult[] {
   const searchText = query.trim()
   if (!searchText) {
@@ -18,20 +20,24 @@ export function searchItems(items: FlowItem[], query: string): SearchResult[] {
   }
 
   const settings = useSettings.getState()
-  const fuse = new Fuse(items, {
-    keys: FUSE_KEYS,
-    threshold: settings.fuzzySearch ? 0.35 : 0.12,
-    includeScore: true,
-    ignoreLocation: true,
-  })
+  if (!index || index.items !== items || index.fuzzy !== settings.fuzzySearch) {
+    index = {
+      items,
+      fuzzy: settings.fuzzySearch,
+      fuse: new Fuse(items, {
+        keys: FUSE_KEYS,
+        threshold: settings.fuzzySearch ? 0.35 : 0.12,
+        includeScore: true,
+        ignoreLocation: true,
+      }),
+    }
+  }
 
-  const results = fuse.search(searchText)
-  const mapped = results.map((result) => ({
+  const options = settings.maxResults > 0 ? { limit: settings.maxResults } : undefined
+  return index.fuse.search(searchText, options).map((result) => ({
     ...result.item,
     score: result.score ?? 1,
   }))
-
-  return settings.maxResults > 0 ? mapped.slice(0, settings.maxResults) : mapped
 }
 
 export function formatTypeLabel(type: FlowItem['type']): string {
