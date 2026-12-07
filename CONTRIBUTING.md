@@ -11,7 +11,7 @@ Be respectful, inclusive, and constructive. We're here to build something great 
 ### Reporting Bugs
 
 Before opening a bug report:
-1. Check [existing issues](https://github.com/your-username/exist-flow/issues) to avoid duplicates
+1. Check [existing issues](https://github.com/existye4t/flow/issues) to avoid duplicates
 2. Include steps to reproduce
 3. Describe expected vs actual behavior
 4. Include your environment (Windows version, Node version)
@@ -27,7 +27,7 @@ Before opening a bug report:
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/my-feature`)
 3. Make your changes
-4. Run `npm run lint` and `npm run typecheck`
+4. Run `npm run typecheck` and `npm run build`
 5. Commit with a clear message
 6. Push to your fork
 7. Open a Pull Request
@@ -36,14 +36,14 @@ Before opening a bug report:
 
 ```bash
 # Clone your fork
-git clone https://github.com/your-username/exist-flow.git
-cd exist-flow
+git clone https://github.com/YOUR-USERNAME/flow.git
+cd flow
 
 # Install dependencies
-npm install
+npm ci
 
 # Start development
-npm run electron:dev
+npm run dev
 ```
 
 ## Code Guidelines
