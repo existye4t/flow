@@ -61,7 +61,7 @@ export function useDataLoader() {
           (root as
             | { items?: FlowItem[]; recentIds?: string[]; favorites?: string[]; projects?: any[]; iconCache?: Record<string, string> }
             | undefined)
-        const storedItems = storeData?.items || []
+        const storedItems = storeData?.items
         const iconCache = (root?.['iconCache'] as Record<string, string> | undefined) || storeData?.iconCache
 
         // Restore projects
@@ -69,7 +69,7 @@ export function useDataLoader() {
         setProjects(storedProjects)
 
         let baseItems: FlowItem[]
-        if (storedItems.length === 0) {
+        if (!Array.isArray(storedItems)) {
           baseItems = DEFAULT_ITEMS
           const defaultFavorites = DEFAULT_ITEMS
             .filter((item) => item.favorite)
