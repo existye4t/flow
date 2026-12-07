@@ -35,6 +35,8 @@ export default function App() {
   const showAddModal = useFlowStore((s) => s.showAddModal)
   const favorites = useFlowStore((s) => s.favorites)
   const recentIds = useFlowStore((s) => s.recentIds)
+  const projects = useFlowStore((s) => s.projects)
+  const isLoaded = useFlowStore((s) => s.isLoaded)
   const toggleFavorite = useFlowStore((s) => s.toggleFavorite)
   const deleteItem = useFlowStore((s) => s.deleteItem)
   const updateItem = useFlowStore((s) => s.updateItem)
@@ -397,19 +399,22 @@ export default function App() {
   // Persist data on changes — debounced, and never before the initial load
   // has completed (otherwise the first render would wipe stored data).
   useEffect(() => {
-    if (!window.electron) return
-    if (!useFlowStore.getState().isLoaded) return
+    const electron = window.electron
+    if (!electron || !isLoaded) return
 
-    const write = () => {
+    const write = async () => {
       const state = useFlowStore.getState()
-      window.electron.store.set('flow-data', {
-        items: state.items,
-        recentIds: state.recentIds,
-        favorites: state.favorites,
-        projects: state.projects,
-      })
-      // Keep item-level global shortcuts in sync with the latest data
-      void window.electron.shortcuts.sync()
+      try {
+        await electron.store.set('flow-data', {
+          items: state.items,
+          recentIds: state.recentIds,
+          favorites: state.favorites,
+          projects: state.projects,
+        })
+        await electron.shortcuts.sync()
+      } catch (error) {
+        console.error('Failed to save flow data:', error)
+      }
     }
 
     const timer = setTimeout(write, 150)
@@ -419,7 +424,7 @@ export default function App() {
       clearTimeout(timer)
       window.removeEventListener('beforeunload', flush)
     }
-  })
+  }, [items, recentIds, favorites, projects, isLoaded])
 
   return (
     <div
