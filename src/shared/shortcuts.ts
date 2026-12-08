@@ -1,4 +1,4 @@
-// Accelerator parsing shared by main-process shortcut registration.
+// Shortcut syntax shared by the renderer and Electron main process.
 
 const NAMED_KEYS: Record<string, string> = {
   space: 'Space',
@@ -32,22 +32,24 @@ const NAMED_KEYS: Record<string, string> = {
 
 const FUNCTION_KEY = /^f(?:[1-9]|1\d|2[0-4])$/
 
+export function splitShortcut(input: string): string[] {
+  return String(input)
+    .toLowerCase()
+    .trim()
+    .replace(/\bprint\s+screen\b/g, 'printscreen')
+    .replace(/\bprt\s*sc(n)?\b/g, 'printscreen')
+    .replace(/\+\s*\+$/, '+plus')
+    .split('+')
+    .map((part) => part.trim())
+}
+
 /**
  * Normalize a user-entered shortcut ("ctrl+space", "ctrl+shift+k", "Print Screen")
  * into an Electron accelerator ("Control+Space", "PrintScreen"). Returns null when
  * the input cannot be parsed.
  */
 export function toAccelerator(input: string): string | null {
-  const normalized = String(input)
-    .toLowerCase()
-    .trim()
-    .replace(/\bprint\s+screen\b/g, 'printscreen')
-    .replace(/\bprt\s*sc(n)?\b/g, 'printscreen')
-    .replace(/\+\s*\+$/, '+plus')
-
-  const parts = normalized
-    .split('+')
-    .map((p) => p.trim())
+  const parts = splitShortcut(input)
   if (parts.some((part) => !part)) return null
 
   const mods = new Set<string>()
