@@ -285,7 +285,7 @@ export default function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Components that own the event (modal backdrop, action panel) mark it
       // handled — we stay out of the way.
-      if (e.defaultPrevented) return
+      if (e.defaultPrevented || itemToDelete) return
 
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -379,6 +379,7 @@ export default function App() {
     showAddModal,
     showSettings,
     showActions,
+    itemToDelete,
     actionShortcut,
     settingsShortcut,
     closeSettings,
