@@ -1,8 +1,61 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ItemAction } from '@renderer/actions/itemActions'
 import { getUtilityActions } from '@renderer/actions/registry'
+import { useSettings } from '@renderer/store/settings-store'
 import { IconGlyph } from '@renderer/utils/icons'
-import { formatShortcut } from '@renderer/utils/platform'
+import { formatRawShortcut, formatShortcut } from '@renderer/utils/platform'
+
+const CTRL_OR_META_MODS = new Set(['ctrl', 'control', 'cmdorctrl', 'commandorcontrol'])
+const META_ONLY_MODS = new Set(['cmd', 'command', 'meta', 'super'])
+const ALT_MODS = new Set(['alt', 'option'])
+
+function matchesShortcut(e: React.KeyboardEvent, shortcutStr: string): boolean {
+  const parts = shortcutStr
+    .toLowerCase()
+    .split('+')
+    .map((p) => p.trim())
+    .filter(Boolean)
+  if (parts.length === 0) return false
+  const rawKey = parts[parts.length - 1]
+  const mods = parts.slice(0, -1)
+  if (mods.length === 0 && !/^f[0-9]{1,2}$/.test(rawKey)) return false
+
+  const keyOk =
+    e.key.toLowerCase() === rawKey ||
+    (rawKey === 'comma' && (e.key === ',' || e.code === 'Comma')) ||
+    (rawKey === ',' && (e.key === ',' || e.code === 'Comma')) ||
+    (rawKey === 'space' && (e.key === ' ' || e.code === 'Space'))
+  if (!keyOk) return false
+
+  let expectCtrlOrMeta = false
+  let expectMetaOnly = false
+  let expectAlt = false
+  let expectShift = false
+
+  for (const mod of mods) {
+    if (CTRL_OR_META_MODS.has(mod)) {
+      expectCtrlOrMeta = true
+    } else if (META_ONLY_MODS.has(mod)) {
+      expectMetaOnly = true
+    } else if (ALT_MODS.has(mod)) {
+      expectAlt = true
+    } else if (mod === 'shift') {
+      expectShift = true
+    } else {
+      return false
+    }
+  }
+
+  if (expectCtrlOrMeta) {
+    if (!e.ctrlKey && !e.metaKey) return false
+  } else if (expectMetaOnly) {
+    if (!e.metaKey || e.ctrlKey) return false
+  } else if (e.ctrlKey || e.metaKey) {
+    return false
+  }
+
+  return e.altKey === expectAlt && e.shiftKey === expectShift
+}
 
 interface ActionPanelProps {
   /** Actions for the selected flow item (empty when nothing is selected). */
@@ -24,16 +77,22 @@ export default function ActionPanel({
   onRunUtility,
   onClose,
 }: ActionPanelProps) {
+  const actionShortcut = useSettings((s) => s.actionShortcut)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const exitTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     inputRef.current?.focus()
     document.body.setAttribute('data-context-menu', 'open')
     return () => {
       document.body.removeAttribute('data-context-menu')
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current)
+        exitTimerRef.current = null
+      }
     }
   }, [])
 
@@ -73,7 +132,8 @@ export default function ActionPanel({
   const handleClose = () => {
     if (isExiting) return
     setIsExiting(true)
-    setTimeout(() => {
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null
       onClose()
     }, 100)
   }
@@ -81,7 +141,9 @@ export default function ActionPanel({
   const runEntry = (entry: PanelEntry) => {
     if (isExiting) return
     setIsExiting(true)
-    setTimeout(() => {
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null
+      onClose()
       if (entry.kind === 'item') {
         onRunItemAction(entry.action)
       } else {
@@ -91,8 +153,8 @@ export default function ActionPanel({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    // Ctrl+K toggles the panel closed
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    // Configured action shortcut (default Ctrl+K) toggles the panel closed
+    if (matchesShortcut(e, actionShortcut)) {
       e.preventDefault()
       e.stopPropagation()
       handleClose()
@@ -170,7 +232,7 @@ export default function ActionPanel({
             spellCheck={false}
             autoComplete="off"
           />
-          <kbd>{formatShortcut('K')}</kbd>
+          <kbd>{formatRawShortcut(actionShortcut) || formatShortcut('K')}</kbd>
         </div>
 
         {/* Group label */}
