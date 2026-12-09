@@ -4,7 +4,10 @@ import { useSettings } from '@renderer/store/settings-store'
 import { FlowItem } from '@shared/types'
 import { DEFAULT_ITEMS } from '@renderer/data/default-items'
 import { lookupKnownApp } from '@renderer/data/known-apps'
-import { resolveFlowItemIcon, createCachedIcon } from '@renderer/utils/icons'
+import { resolveFlowItemIcon } from '@renderer/utils/icons'
+import { mergeResolvedIcons, restoreCachedIcons } from '@renderer/utils/iconRestore'
+
+export { mergeResolvedIcons, restoreCachedIcons }
 
 /** One-time migration: the default Screenshot action now runs the built-in capture overlay. */
 function migrateItem(item: FlowItem): FlowItem {
@@ -92,10 +95,7 @@ export function useDataLoader() {
         baseItems = baseItems.map((item) => backfillMetadata(migrateItem(item)))
 
         // Restore cached icons first (instant paint), then fetch missing ones
-        const restored = baseItems.map((item) => {
-          const cachedUrl = iconCache?.[item.id]
-          return cachedUrl ? { ...item, icon: createCachedIcon(cachedUrl, true) } : item
-        })
+        const restored = restoreCachedIcons(baseItems, iconCache)
         setItems(restored)
         markLoaded()
 
@@ -103,7 +103,7 @@ export function useDataLoader() {
         // in small batches (max 2 concurrent) to prevent IPC or GPU storms.
         const newCache: Record<string, string> = { ...(iconCache || {}) }
         let cacheDirty = false
-        const resolved: Array<{ id: string; icon: any }> = []
+        const resolved: Array<{ id: string; icon: FlowItem['icon'] }> = []
         const BATCH_SIZE = 2
 
         for (let i = 0; i < restored.length; i += BATCH_SIZE) {
@@ -111,6 +111,7 @@ export function useDataLoader() {
           const chunk = restored.slice(i, i + BATCH_SIZE)
           const chunkResults = await Promise.all(
             chunk.map(async (item) => {
+              if (item.iconManual) return { id: item.id, icon: item.icon }
               const icon = await resolveFlowItemIcon(item)
               if (icon && icon.type === 'cached' && newCache[item.id] !== icon.dataUrl) {
                 newCache[item.id] = icon.dataUrl
@@ -126,12 +127,8 @@ export function useDataLoader() {
           // Merge resolved icons into the CURRENT store items — never overwrite
           // the snapshot from load time (the user may have edited/toggled/deleted
           // items while the slow icon extraction was still running).
-          const iconById = new Map(resolved.map((r) => [r.id, r.icon]))
           const current = useFlowStore.getState().items
-          const merged = current.map((item) => {
-            const icon = iconById.get(item.id)
-            return icon ? { ...item, icon } : item
-          })
+          const merged = mergeResolvedIcons(current, resolved)
           setItems(merged)
         }
       } catch (error) {
