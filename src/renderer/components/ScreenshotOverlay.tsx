@@ -137,6 +137,8 @@ export default function ScreenshotOverlay() {
   const rootRef = useRef<HTMLDivElement>(null)
   const selRef = useRef<Rect | null>(null)
   const blobUrlRef = useRef<string | null>(null)
+  const loadSeqRef = useRef<number>(0)
+  const closeTimerRef = useRef<number | null>(null)
   const currentRunIdRef = useRef<number>(0)
   const cursorPositionRef = useRef<{ x: number; y: number } | null>(null)
   const captureCursorRef = useRef<boolean>(false)
@@ -144,7 +146,16 @@ export default function ScreenshotOverlay() {
 
   const epochNow = () => performance.timeOrigin + performance.now()
 
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }, [])
+
   const resetState = useCallback(() => {
+    loadSeqRef.current += 1
+    clearCloseTimer()
     if (blobUrlRef.current) {
       URL.revokeObjectURL(blobUrlRef.current)
       blobUrlRef.current = null
@@ -161,9 +172,10 @@ export default function ScreenshotOverlay() {
     setToolbarDrag(null)
     setBusy(false)
     setAutoSaving(false)
-  }, [])
+  }, [clearCloseTimer])
 
   const handleIncomingPayload = useCallback((payload: Uint8Array | Buffer | string) => {
+    const seq = ++loadSeqRef.current
     if (blobUrlRef.current) {
       URL.revokeObjectURL(blobUrlRef.current)
       blobUrlRef.current = null
@@ -189,6 +201,7 @@ export default function ScreenshotOverlay() {
     const runId = currentRunIdRef.current
     const img = new Image()
     img.onload = () => {
+      if (seq !== loadSeqRef.current) return
       console.log(`[ScreenshotOverlay] img.onload: ${img.naturalWidth}x${img.naturalHeight}`)
       if (img.naturalWidth === 0 || img.naturalHeight === 0) {
         setErrorMessage('Ekran görüntüsü boş geldi.')
@@ -224,13 +237,16 @@ export default function ScreenshotOverlay() {
       setDataUrl(finalSrc)
       window.electron?.screenshot.metric?.(runId, 'img-load', epochNow(), { width: img.naturalWidth, height: img.naturalHeight })
       requestAnimationFrame(() => {
+        if (seq !== loadSeqRef.current) return
         requestAnimationFrame(() => {
+          if (seq !== loadSeqRef.current) return
           setIsAnimated(true)
           window.electron?.screenshot.metric?.(runId, 'settled', epochNow())
         })
       })
     }
     img.onerror = (err) => {
+      if (seq !== loadSeqRef.current) return
       console.error('[ScreenshotOverlay] img.onerror failed to load:', err)
       setErrorMessage('Görüntü çözülemedi.')
       window.electron?.screenshot.metric?.(runId, 'img-error', epochNow(), { error: String(err) })
@@ -292,12 +308,18 @@ export default function ScreenshotOverlay() {
 
     return () => {
       cancelled = true
+      loadSeqRef.current += 1
+      clearCloseTimer()
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current)
+        blobUrlRef.current = null
+      }
       unsubscribeBegin?.()
       unsubscribeFailed?.()
       unsubscribeReset?.()
       unsubscribeReady?.()
     }
-  }, [handleIncomingPayload, resetState])
+  }, [clearCloseTimer, handleIncomingPayload, resetState])
 
   // Position the toolbar whenever the selection changes
   useEffect(() => {
@@ -320,11 +342,13 @@ export default function ScreenshotOverlay() {
   const cancel = useCallback(() => {
     if (busy || isClosing) return
     setIsClosing(true)
-    setTimeout(() => {
+    clearCloseTimer()
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null
       resetState()
       void window.electron?.screenshot.cancel()
     }, 90)
-  }, [busy, isClosing, resetState])
+  }, [busy, isClosing, clearCloseTimer, resetState])
 
   const copy = useCallback(async () => {
     const rect = selRef.current
@@ -334,7 +358,9 @@ export default function ScreenshotOverlay() {
       const cropped = await cropSelection(dataUrl, rect)
       await window.electron?.screenshot.copy(cropped)
       setIsClosing(true)
-      setTimeout(async () => {
+      clearCloseTimer()
+      closeTimerRef.current = window.setTimeout(async () => {
+        closeTimerRef.current = null
         resetState()
         await window.electron?.screenshot.complete()
       }, 90)
@@ -342,7 +368,7 @@ export default function ScreenshotOverlay() {
       console.error('[Screenshot] copy failed:', err)
       setBusy(false)
     }
-  }, [dataUrl, busy, isClosing, resetState])
+  }, [dataUrl, busy, isClosing, clearCloseTimer, resetState])
 
   const save = useCallback(async () => {
     const rect = selRef.current
@@ -353,7 +379,9 @@ export default function ScreenshotOverlay() {
       const result = await window.electron?.screenshot.save(cropped)
       if (result?.success) {
         setIsClosing(true)
-        setTimeout(async () => {
+        clearCloseTimer()
+        closeTimerRef.current = window.setTimeout(async () => {
+          closeTimerRef.current = null
           resetState()
           await window.electron?.screenshot.complete()
         }, 90)
@@ -364,12 +392,17 @@ export default function ScreenshotOverlay() {
       console.error('[Screenshot] save failed:', err)
       setBusy(false)
     }
-  }, [dataUrl, busy, isClosing, resetState])
+  }, [dataUrl, busy, isClosing, clearCloseTimer, resetState])
 
   const runAutoSave = useCallback(
     async (rect: Rect, close: boolean) => {
-      if (!dataUrl || isClosing) return
+      if (!dataUrl || isClosing) {
+        setAutoSaving(false)
+        return
+      }
       setBusy(true)
+      if (close) setAutoSaving(true)
+      let closing = false
       try {
         const cropped = await cropSelection(dataUrl, rect)
         const result = await window.electron?.screenshot.saveAuto(cropped)
@@ -378,23 +411,26 @@ export default function ScreenshotOverlay() {
           await window.electron?.screenshot.copy(cropped)
         }
         if (close) {
+          closing = true
           setIsClosing(true)
-          setTimeout(async () => {
+          clearCloseTimer()
+          closeTimerRef.current = window.setTimeout(async () => {
+            closeTimerRef.current = null
             resetState()
             await window.electron?.screenshot.complete()
           }, 90)
-          return
         }
-        // Editor mode: keep the selection + toolbar usable
-        setBusy(false)
       } catch (err) {
         console.error('[Screenshot] auto-save failed:', err)
-        // Recover: show the manual toolbar for this selection
-        setAutoSaving(false)
-        setBusy(false)
+      } finally {
+        if (!closing) {
+          // Recover or keep editor-mode toolbar usable
+          setAutoSaving(false)
+          setBusy(false)
+        }
       }
     },
-    [dataUrl, isClosing, resetState]
+    [dataUrl, isClosing, clearCloseTimer, resetState]
   )
 
   useEffect(() => {
@@ -417,7 +453,7 @@ export default function ScreenshotOverlay() {
   }, [cancel, copy])
 
   const onMouseDown = (e: React.MouseEvent) => {
-    if (busy || toolbarDrag) return
+    if (e.button !== 0 || busy || toolbarDrag || !dataUrl || errorMessage) return
     const target = e.target as HTMLElement
     if (target.closest('[data-toolbar]')) return
     setDragOrigin({ x: e.clientX, y: e.clientY })
@@ -442,28 +478,31 @@ export default function ScreenshotOverlay() {
 
     if (isInstant) {
       setSel(rect)
-      setAutoSaving(true)
       const shouldSave = st.screenshotAutoSave
       const shouldCopy = st.screenshotCopy
 
       // If user has auto-save enabled in instant mode, run auto-save (which also copies if copy is on)
       if (shouldSave) {
+        if (!dataUrl || isClosing) return
+        setAutoSaving(true)
         void runAutoSave(rect, true)
         return
       }
 
       // If auto-save is off but copy is on, crop and copy, then close
       if (shouldCopy) {
+        if (!dataUrl || isClosing) return
+        setAutoSaving(true)
         setBusy(true)
         void (async () => {
           try {
-            if (!dataUrl) return
             const cropped = await cropSelection(dataUrl, rect)
             await window.electron?.screenshot.copy(cropped)
             resetState()
             await window.electron?.screenshot.complete()
           } catch (err) {
             console.error('[Screenshot] instant copy failed:', err)
+          } finally {
             setBusy(false)
             setAutoSaving(false)
           }
@@ -481,6 +520,7 @@ export default function ScreenshotOverlay() {
     if (st.screenshotAutoSave) {
       // If AutoSave is on in Review mode, save in background but keep toolbar for review/copy
       setSel(rect)
+      if (!dataUrl || isClosing) return
       void runAutoSave(rect, false)
       return
     }
