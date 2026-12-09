@@ -460,7 +460,7 @@ export default function AddFlowModal({ onClose }: AddFlowModalProps) {
     const itemData = {
       name: form.name.trim(),
       type: selectedType,
-      description: form.description.trim() || undefined,
+      description: form.description.trim(),
       keywords: form.keywords
         ? form.keywords.split(',').map((k) => k.trim()).filter(Boolean)
         : [],
