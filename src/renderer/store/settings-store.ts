@@ -3,19 +3,30 @@ import { AppSettings, DEFAULT_SETTINGS } from '@shared/types'
 
 interface SettingsState extends AppSettings {
   isSettingsLoaded: boolean
+  settingsSaveFailed: boolean
   load: () => Promise<void>
   set: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void
   reset: () => void
 }
 
-function persist(settings: AppSettings) {
+let saveGeneration = 0
+
+async function persist(settings: AppSettings, report: (failed: boolean) => void) {
   if (!window.electron) return
-  void window.electron.store.set('settings', settings)
+  const generation = ++saveGeneration
+  let failed = false
+  try {
+    await window.electron.store.set('settings', settings)
+  } catch {
+    failed = true
+  }
+  if (generation === saveGeneration) report(failed)
 }
 
 function pick(state: SettingsState): AppSettings {
-  const { isSettingsLoaded: _loaded, load: _load, set: _set, reset: _reset, ...settings } = state
+  const { isSettingsLoaded: _loaded, settingsSaveFailed: _failed, load: _load, set: _set, reset: _reset, ...settings } = state
   void _loaded
+  void _failed
   void _load
   void _set
   void _reset
@@ -25,6 +36,7 @@ function pick(state: SettingsState): AppSettings {
 export const useSettings = create<SettingsState>((set, get) => ({
   ...DEFAULT_SETTINGS,
   isSettingsLoaded: false,
+  settingsSaveFailed: false,
 
   load: async () => {
     if (!window.electron) {
@@ -46,11 +58,11 @@ export const useSettings = create<SettingsState>((set, get) => ({
   set: (key, value) => {
     const patch = { [key]: value } as unknown as Partial<SettingsState>
     set(patch)
-    persist(pick(get()))
+    void persist(pick(get()), settingsSaveFailed => set({ settingsSaveFailed }))
   },
 
   reset: () => {
     set({ ...DEFAULT_SETTINGS })
-    persist(pick(get()))
+    void persist(pick(get()), settingsSaveFailed => set({ settingsSaveFailed }))
   },
 }))

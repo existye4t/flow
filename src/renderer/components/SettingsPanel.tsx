@@ -399,6 +399,11 @@ export default function SettingsPanel({ onClose }: SettingsPanelProps) {
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto pb-3">
+        {settings.settingsSaveFailed && (
+          <p role="alert" className="px-4 py-2 text-xs text-flow-danger">
+            Could not save your settings. Changes may be lost when Flow closes.
+          </p>
+        )}
         <SettingsSection label="General">
           <SettingsRow label="Start with Windows">
             <Toggle
