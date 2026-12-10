@@ -1,3 +1,5 @@
+import { splitShortcut, toAccelerator } from '../../shared/shortcuts'
+
 // Platform abstraction for keyboard shortcuts.
 // Visual presentation uses the clean, modern Command symbol (⌘K, ⌘,, ⌘N),
 // while underlying behavior stays fully functional on Windows (Ctrl) and macOS (Cmd).
@@ -18,55 +20,14 @@ export function isModKey(e: { metaKey: boolean; ctrlKey: boolean }): boolean {
   return isMac ? e.metaKey : e.ctrlKey || e.metaKey
 }
 
-const MODIFIERS = new Set([
-  'ctrl',
-  'control',
-  'cmd',
-  'command',
-  'alt',
-  'shift',
-  'super',
-  'meta',
-  'commandorcontrol',
-])
-
-const KEY_PATTERN =
-  /^([a-z0-9]|f[0-9]{1,2}|space|enter|return|tab|esc|escape|up|down|left|right|home|end|pageup|pagedown|insert|delete|backspace|[+\-/*,])$/
-
-/**
- * Light client-side validation for shortcut input fields — mirrors the
- * main-process accelerator parser closely enough for good UX; the main
- * process remains the source of truth (invalid values are skipped there).
- */
+/** Validate the same shortcut syntax used for registration in Electron. */
 export function isValidShortcutInput(value: string): boolean {
-  const normalized = value
-    .toLowerCase()
-    .replace(/\bprint\s+screen\b/g, 'printscreen')
-    .replace(/\bprt\s*sc(n)?\b/g, 'printscreen')
-  const parts = normalized
-    .split('+')
-    .map((part) => part.trim())
-    .filter(Boolean)
-  if (parts.length === 0) return false
-  const key = parts[parts.length - 1]
-  const modifiers = parts.slice(0, -1)
-  const isPrintScreen = key === 'printscreen' || key === 'prtscn' || key === 'prtsc'
-  // Bare function keys (F9, F12…) and PrintScreen are valid shortcuts.
-  if (modifiers.length === 0) return /^f[0-9]{1,2}$/.test(key) || isPrintScreen
-  if (!modifiers.every((modifier) => MODIFIERS.has(modifier))) return false
-  return KEY_PATTERN.test(key) || isPrintScreen
+  return toAccelerator(value) !== null
 }
 
 /** Display string for a raw accelerator, e.g. "ctrl+," → "⌘,", "ctrl+k" → "⌘K", "Print Screen" → "Print Screen". */
 export function formatRawShortcut(value: string): string {
-  const normalized = value
-    .toLowerCase()
-    .replace(/\bprint\s+screen\b/g, 'printscreen')
-    .replace(/\bprt\s*sc(n)?\b/g, 'printscreen')
-  const parts = normalized
-    .split('+')
-    .map((part) => part.trim())
-    .filter(Boolean)
+  const parts = splitShortcut(value).filter(Boolean)
   if (parts.length === 0) return ''
   const key = parts[parts.length - 1]
   const mods = parts.slice(0, -1)
@@ -83,6 +44,8 @@ export function formatRawShortcut(value: string): string {
     keyDisplay = 'Print Screen'
   } else if (key === ',' || key === 'comma') {
     keyDisplay = ','
+  } else if (key === 'plus') {
+    keyDisplay = '+'
   } else if (key.length === 1) {
     keyDisplay = key.toUpperCase()
   } else {
@@ -106,14 +69,7 @@ export function formatRawShortcut(value: string): string {
  */
 export function formatBadgeShortcut(value: string): string {
   if (!value) return ''
-  const normalized = value
-    .toLowerCase()
-    .replace(/\bprint\s+screen\b/g, 'printscreen')
-    .replace(/\bprt\s*sc(n)?\b/g, 'printscreen')
-  const parts = normalized
-    .split('+')
-    .map((part) => part.trim())
-    .filter(Boolean)
+  const parts = splitShortcut(value).filter(Boolean)
   if (parts.length === 0) return ''
   const key = parts[parts.length - 1]
   const mods = parts.slice(0, -1)
@@ -138,6 +94,8 @@ export function formatBadgeShortcut(value: string): string {
     keyDisplay = 'Space'
   } else if (key === ',' || key === 'comma') {
     keyDisplay = ','
+  } else if (key === 'plus') {
+    keyDisplay = '+'
   } else if (key.length === 1) {
     keyDisplay = key.toUpperCase()
   } else {

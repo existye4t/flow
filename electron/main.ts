@@ -4,7 +4,7 @@ import fs from 'fs'
 import crypto from 'crypto'
 import Store from 'electron-store'
 import { Buffer } from 'buffer'
-import { toAccelerator } from './shortcuts'
+import { toAccelerator } from '../src/shared/shortcuts'
 
 // Prevent Chromium Skia D3D11 rounded rect / vector path shader crash (0xC0000409) on Windows/NVIDIA drivers.
 // GPU compositing, DirectComposition, window blits, transparent frame, canvas 2D, and animations remain fully hardware-accelerated.

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
-const { toAccelerator } = require('../dist-electron/electron/shortcuts.js')
+const { toAccelerator } = require('../dist-electron/src/shared/shortcuts.js')
 
 test('normalizes keyboard recorder values to Electron accelerators', () => {
   assert.equal(toAccelerator('Ctrl + +'), 'Control+Plus')
